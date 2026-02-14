@@ -5,10 +5,6 @@ from pyspark.ml.feature import RegexTokenizer, StopWordsRemover, HashingTF, IDF
 from pyspark.sql.functions import udf
 import math
 
-# -----------------------------------
-# 1. Start Spark
-# -----------------------------------
-
 spark = SparkSession.builder \
     .appName("TFIDF_Book_Similarity") \
     .getOrCreate()
@@ -16,28 +12,15 @@ spark = SparkSession.builder \
 sc = spark.sparkContext
 sc.setLogLevel("ERROR")
 
-# -----------------------------------
-# 2. Load Books (IMPORTANT FIX)
-# -----------------------------------
-# Each file becomes ONE row
-
 rdd = sc.wholeTextFiles("D184MB/*")
 books_df = rdd.toDF(["file_name", "text"])
 
 print("Total books loaded:", books_df.count())
 
-# -----------------------------------
-# 3. Clean Text
-# -----------------------------------
-
 cleaned_df = books_df.withColumn(
     "clean_text",
     lower(regexp_replace(col("text"), "[^a-zA-Z\\s]", " "))
 )
-
-# -----------------------------------
-# 4. Tokenization
-# -----------------------------------
 
 tokenizer = RegexTokenizer(
     inputCol="clean_text",
@@ -47,20 +30,12 @@ tokenizer = RegexTokenizer(
 
 wordsData = tokenizer.transform(cleaned_df)
 
-# -----------------------------------
-# 5. Remove Stopwords
-# -----------------------------------
-
 remover = StopWordsRemover(
     inputCol="words",
     outputCol="filtered"
 )
 
 filteredData = remover.transform(wordsData)
-
-# -----------------------------------
-# 6. TF
-# -----------------------------------
 
 hashingTF = HashingTF(
     inputCol="filtered",
@@ -70,10 +45,6 @@ hashingTF = HashingTF(
 
 featurizedData = hashingTF.transform(filteredData)
 
-# -----------------------------------
-# 7. IDF
-# -----------------------------------
-
 idf = IDF(
     inputCol="rawFeatures",
     outputCol="features"
@@ -81,10 +52,6 @@ idf = IDF(
 
 idfModel = idf.fit(featurizedData)
 tfidfData = idfModel.transform(featurizedData)
-
-# -----------------------------------
-# 8. Choose Target Book
-# -----------------------------------
 
 target_book_name = "10.txt"
 
@@ -98,10 +65,6 @@ if target_row is None:
 
 target_vector = target_row[0]
 broadcast_target = sc.broadcast(target_vector)
-
-# -----------------------------------
-# 9. Manual Cosine Similarity (NO numpy)
-# -----------------------------------
 
 def cosine_similarity(v):
     t = broadcast_target.value
@@ -123,10 +86,6 @@ def cosine_similarity(v):
     return float(dot / (normA * normB))
 
 cosine_udf = udf(cosine_similarity, DoubleType())
-
-# -----------------------------------
-# 10. Compute Similarity
-# -----------------------------------
 
 similar_books = tfidfData.withColumn(
     "similarity",
